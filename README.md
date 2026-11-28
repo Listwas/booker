@@ -4,6 +4,8 @@ personal book‑tracking / reading‑list app, styled after MyAnimeList. python/
 
 thesis project.
 
+[run booker locally](#run-with-docker)
+
 ![home](docs/home.png)
 
 <details>
@@ -29,24 +31,29 @@ thesis project.
 
 ## deployment
 
-easiest way, docker builds the frontend by itself:
+### run with docker
 
-```sh
-docker compose up -d --build    # http://localhost:8000
-docker compose down
-```
+install docker with compose first. on windows, install [docker desktop](https://www.docker.com/products/docker-desktop/) and open cmd. run the following from the project folder, next to `compose.yaml`.
 
-`--build` is only needed the first time and after code changes. day to day a plain `docker compose up -d` just starts the image you already have.
+1. generate a local signing key. this command prints the full line for `.env` and works without python installed on your computer.
 
-before starting, copy `.env.example` to `.env` and fill `BOOKER_SECRET_KEY` with a random value of at least 32 characters. there is no default signing key. docker compose reads `.env` automatically. to generate a key without installing python on the host:
+   ```sh
+   docker run --rm python:3.12-slim python -c "import secrets; print('BOOKER_SECRET_KEY=' + secrets.token_urlsafe(48))"
+   ```
 
-```sh
-docker run --rm python:3.12-slim python -c "import secrets; print(secrets.token_urlsafe(48))"
-```
+2. copy `.env.example` to `.env` and replace the empty `BOOKER_SECRET_KEY=` line with the full line printed above. if your `.env` already has a key, keep using it. make sure the file is named `.env` (with the leading dot).
 
-paste the output after `BOOKER_SECRET_KEY=` and keep `.env` private. the db lands in a named volume, so it survives rebuilds. for public use, put the app behind an HTTPS reverse proxy and keep the signing key stable across restarts.
+3. build and start booker, then open http://localhost:8000.
 
-on windows: install [docker desktop](https://www.docker.com/products/docker-desktop/) first (it sets up wsl2 for you), then open a regular cmd, `cd` into the project folder and run the same `docker compose up -d --build`. when windows firewall asks for permission, click allow, and make sure your wi-fi is set to "private" if you want to open the app from your phone. no python or node needed for this route.
+   ```sh
+   docker compose up -d --build
+   ```
+
+use `docker compose down` to stop the app and `docker compose up -d` to start it again. use `--build` again after changing the code. the database is stored in a named volume and survives rebuilds.
+
+keep `.env` private. for public use, put the app behind an HTTPS reverse proxy and keep the signing key stable across restarts.
+
+### run without docker
 
 without docker, use Python 3.12 and Node.js 22.12 or newer from the 22.x line. from a fresh checkout:
 
@@ -60,7 +67,7 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-prepare `.env` in the repository root as above. with python installed, `python -c "import secrets; print(secrets.token_urlsafe(48))"` also generates a key. from `backend/`, with the virtual environment active:
+copy `.env.example` to `.env` in the repository root. run `python -c "import secrets; print('BOOKER_SECRET_KEY=' + secrets.token_urlsafe(48))"` and replace the empty key line in `.env` with the output. from `backend/`, with the virtual environment active:
 
 ```sh
 uvicorn main:server --env-file ../.env --host 127.0.0.1 --port 8000

@@ -1,6 +1,6 @@
 import os
 from datetime import datetime, timezone
-from sqlalchemy import create_engine, inspect, text, event, CheckConstraint, Column, Index, Integer, String, Float, DateTime, ForeignKey, Text
+from sqlalchemy import create_engine, event, CheckConstraint, Column, Index, Integer, String, Float, DateTime, ForeignKey, Text
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
 DATABASE_URL = os.environ.get("BOOKER_DATABASE_URL", "sqlite:///./booker.db")
@@ -105,76 +105,5 @@ def seed_statuses():
         db.close()
 
 
-def _migrate():
-    # older layout kept title/author/status as text right in user_books,
-    # move that data into the normalized tables
-    inspector = inspect(engine)
-    tables = inspector.get_table_names()
-    if "user_books" not in tables:
-        return
-    cols = {c["name"] for c in inspector.get_columns("user_books")}
-    if "title" not in cols:
-        return
-
-    with engine.begin() as conn:
-        conn.execute(text("ALTER TABLE user_books RENAME TO user_books_old"))
-        # indexes keep their names after a rename and would collide
-        old_indexes = conn.execute(text(
-            "SELECT name FROM sqlite_master WHERE type='index' "
-            "AND tbl_name='user_books_old' AND name NOT LIKE 'sqlite_%'"
-        )).fetchall()
-        for (name,) in old_indexes:
-            conn.execute(text(f'DROP INDEX "{name}"'))
-    Base.metadata.create_all(bind=engine)
-    seed_statuses()
-
-    def as_dt(v):
-        # raw selects hand dates back as strings
-        if v is None or isinstance(v, datetime):
-            return v
-        return datetime.fromisoformat(v)
-
-    db = SessionLocal()
-    try:
-        status_ids = {s.name: s.id for s in db.query(Status).all()}
-        authors = {}
-        books = {}
-        rows = db.execute(text("SELECT * FROM user_books_old")).mappings().all()
-        for r in rows:
-            name = r["author"] or "Unknown"
-            if name not in authors:
-                author = Author(name=name)
-                db.add(author)
-                db.flush()
-                authors[name] = author.id
-            book_key = r["work_id"] or f"{r['title']}|{name}"
-            if book_key not in books:
-                book = Book(title=r["title"], cover=r["cover"] or "",
-                            work_id=r["work_id"], author_id=authors[name])
-                db.add(book)
-                db.flush()
-                books[book_key] = book.id
-            db.add(UserBook(
-                user_id=r["user_id"],
-                book_id=books[book_key],
-                status_id=status_ids.get(r["status"], status_ids["plan"]),
-                rating=r["rating"],
-                progress=r["progress"],
-                total_pages=r["total_pages"],
-                rereads=r["rereads"] or 0,
-                note=r["note"],
-                started_at=as_dt(r["started_at"]),
-                finished_at=as_dt(r["finished_at"]),
-                created_at=as_dt(r["created_at"]),
-                updated_at=as_dt(r["updated_at"]),
-            ))
-        db.commit()
-        db.execute(text("DROP TABLE user_books_old"))
-        db.commit()
-    finally:
-        db.close()
-
-
-_migrate()
 Base.metadata.create_all(bind=engine)
 seed_statuses()

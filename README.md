@@ -91,6 +91,7 @@ the vite dev server proxies `/api` to the backend, so both need to be running. a
 
 env: `BOOKER_SECRET_KEY` is required for jwt signing. optional: `BOOKER_DATABASE_URL` to move the sqlite file, `VITE_API_BASE` if the api lives somewhere else. use the same key for each run; changing it signs out existing sessions.
 
+the first start creates the database tables and five reading statuses. later starts keep your accounts and library entries. databases from older schemas are not upgraded automatically; start with a new database instead. for the local backend, stop the server and move `backend/booker.db` outside the project before starting it again. this resets accounts and libraries. docker uses its own database in the named volume, so moving the local file does not reset docker data.
 
 ## tests
 
